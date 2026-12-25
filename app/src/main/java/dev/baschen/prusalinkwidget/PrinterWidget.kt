@@ -12,6 +12,7 @@ import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import java.util.Date
+import kotlin.math.roundToInt
 
 class PrinterWidget : AppWidgetProvider() {
 
@@ -34,6 +35,9 @@ class PrinterWidget : AppWidgetProvider() {
     companion object {
         private const val ACTION_REFRESH = "dev.baschen.prusalinkwidget.REFRESH"
 
+        /** Two missed 15-minute reads, plus some slack. */
+        private const val STALE_MS = 35 * 60_000L
+
         private fun ids(context: Context): IntArray = AppWidgetManager.getInstance(context)
             .getAppWidgetIds(ComponentName(context, PrinterWidget::class.java))
 
@@ -45,7 +49,7 @@ class PrinterWidget : AppWidgetProvider() {
             val views = RemoteViews(
                 mapOf(
                     SizeF(110f, 40f) to build(context, R.layout.widget_small, refreshing),
-                    SizeF(220f, 100f) to build(context, R.layout.widget_large, refreshing),
+                    SizeF(220f, 136f) to build(context, R.layout.widget_large, refreshing),
                 )
             )
             AppWidgetManager.getInstance(context).updateAppWidget(ids, views)
@@ -76,6 +80,7 @@ class PrinterWidget : AppWidgetProvider() {
                 !store.isConfigured -> R.string.not_set_up
                 store.problem == Store.Problem.BAD_KEY -> R.string.bad_key
                 store.problem == Store.Problem.OFFLINE -> R.string.offline
+                status != null && System.currentTimeMillis() - store.fetchedAt > STALE_MS -> R.string.stale
                 else -> null
             }
             val alert = store.isConfigured && (problem != null || status?.needsAttention == true)
@@ -99,6 +104,14 @@ class PrinterWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.ends, ends.orEmpty())
             views.setViewVisibility(R.id.ends, if (ends == null) View.GONE else View.VISIBLE)
 
+            views.setTextViewText(R.id.time, status?.let { time(context, it) }.orEmpty())
+            views.setTextViewText(
+                R.id.filament,
+                store.filament(status?.jobKey)?.let {
+                    context.getString(R.string.filament, it.grams.roundToInt().coerceAtLeast(1), it.type.orEmpty()).trim()
+                }.orEmpty(),
+            )
+
             views.setTextViewText(
                 R.id.temps,
                 if (status?.nozzle == null || status.bed == null) "" else context.getString(
@@ -114,6 +127,24 @@ class PrinterWidget : AppWidgetProvider() {
                 },
             )
             return views
+        }
+
+        /** Remaining and total time. The total is the time printed so far plus the printer's estimate. */
+        private fun time(context: Context, status: PrinterStatus): String? {
+            val elapsed = status.elapsedSeconds ?: return null
+            val remaining = status.remainingSeconds ?: 0
+            val total = duration(context, elapsed + remaining)
+            return if (status.isActive && remaining > 0) {
+                context.getString(R.string.time_left, duration(context, remaining), total)
+            } else {
+                context.getString(R.string.time_total, total)
+            }
+        }
+
+        private fun duration(context: Context, seconds: Long): String {
+            val minutes = (seconds + 30) / 60
+            return if (minutes < 60) context.getString(R.string.minutes, minutes)
+            else context.getString(R.string.hours_minutes, minutes / 60, minutes % 60)
         }
 
         private fun temp(actual: Int, target: Int?) =

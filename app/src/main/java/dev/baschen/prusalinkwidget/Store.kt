@@ -37,6 +37,22 @@ class Store(context: Context) {
         putString("problem", Problem.NONE.name)
     }
 
+    /** Filament of the job [jobKey], or null when unknown. */
+    fun filament(jobKey: String?): FilamentUse? {
+        val grams = prefs.getFloat("filamentGrams", 0f)
+        if (!isFilamentKnown(jobKey) || grams <= 0) return null
+        return FilamentUse(grams.toDouble(), prefs.getString("filamentType", null))
+    }
+
+    /** True once the file of [jobKey] was read, even when it had no estimate. */
+    fun isFilamentKnown(jobKey: String?) = jobKey != null && prefs.getString("filamentJob", null) == jobKey
+
+    fun saveFilament(jobKey: String, use: FilamentUse?) = edit {
+        putString("filamentJob", jobKey)
+        putFloat("filamentGrams", use?.grams?.toFloat() ?: 0f)
+        putString("filamentType", use?.type)
+    }
+
     fun saveProblem(problem: Problem) = edit { putString("problem", problem.name) }
 
     private fun edit(change: SharedPreferences.Editor.() -> Unit) = prefs.edit().apply(change).apply()

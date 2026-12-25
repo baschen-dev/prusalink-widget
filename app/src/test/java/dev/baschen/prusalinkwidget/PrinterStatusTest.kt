@@ -11,11 +11,15 @@ class PrinterStatusTest {
     private val printing = """{"job":{"id":14,"progress":73.0,"time_remaining":1800,"time_printing":5795},
         "printer":{"state":"PRINTING","temp_bed":59.8,"target_bed":60.0,"temp_nozzle":224.8,"target_nozzle":225.0}}"""
     private val job = """{"id":14,"state":"PRINTING","progress":73.0,"time_remaining":1800,
-        "file":{"name":"BOAT_4~1.BGC","display_name":"boat_4_gearbox.bgcode"}}"""
+        "time_printing":5795,
+        "file":{"name":"BOAT_4~1.BGC","display_name":"boat_4_gearbox.bgcode","m_timestamp":7,
+        "refs":{"download":"/usb/BOAT_4~1.BGC"}}}"""
 
     @Test fun `reads a running print`() {
         val s = PrinterStatus.parse(printing, job)
-        assertEquals(PrinterStatus("PRINTING", 73, 1800, "boat_4_gearbox", 225, 225, 60, 60), s)
+        assertEquals(PrinterStatus(
+            "PRINTING", 73, 1800, 5795, "boat_4_gearbox", 225, 225, 60, 60, "/usb/BOAT_4~1.BGC", "14:BOAT_4~1.BGC:7",
+        ), s)
         assertTrue(s.isPrinting && s.isActive)
     }
 
@@ -27,7 +31,7 @@ class PrinterStatusTest {
 
     @Test fun `idle printer has no job`() {
         val s = PrinterStatus.parse("""{"printer":{"state":"IDLE","temp_bed":21.2,"temp_nozzle":22.0}}""", null)
-        assertEquals(PrinterStatus("IDLE", null, null, null, 22, null, 21, null), s)
+        assertEquals(PrinterStatus("IDLE", null, null, null, null, 22, null, 21, null, null, null), s)
         assertFalse(s.isActive)
     }
 
